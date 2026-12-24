@@ -1,0 +1,54 @@
+# docker compose -f deploy/compose.yaml --env-file .env up -d --build
+name: zare
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: zare
+      POSTGRES_USER: zare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zare -d zare"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # AOF persistence so queued posts survive a restart.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ingest:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    command: ["ingest"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
+      HTTP_ADDR: ":8080"
+    ports: ["127.0.0.1:8080:8080"] # put a TLS reverse proxy in front
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    command: ["worker"]
+    environment:
+      DATABASE_URL: postgres://zare:${POSTGRES_PASSWORD}@postgres:5432/zare?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
