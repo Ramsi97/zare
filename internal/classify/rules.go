@@ -33,7 +33,8 @@ var typeKeywords = map[string][]keyword{
 	},
 	Job: {
 		en(`vacanc(?:y|ies)|we\s*(?:'re|are)\s+hiring|job\s+opening|position|recruit(?:ing|ment)|full[\s-]time|part[\s-]time|salary`, 2),
-		en(`jobs?|hiring|employment|career`, 1),
+		en(`jobs?|hiring|employment|career|wanted|we\s+need`, 1),
+		en(`send\s+(?:your\s+)?(?:cv|resume)|cv\s+to`, 2),
 		am("ክፍት የስራ ቦታ", 3), am("ክፍት የሥራ ቦታ", 3), am("ቅጥር", 2), am("ደመወዝ", 2), am("ስራ", 1), am("ሥራ", 1),
 	},
 	Event: {

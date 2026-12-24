@@ -31,6 +31,8 @@ func TestFindDeadline(t *testing.T) {
 		{"Deadline: 31 June 2027", nil},                  // impossible date
 		{"የመጨረሻ ቀን: 15/01/2027", date(2027, 1, 15)},      // Amharic keyword, Gregorian date
 		{"Interviews on 2 Jan. Deadline: 29 Dec 2026", date(2026, 12, 29)},
+		{"Register by Jan 3, 2027. Limited seats!", date(2027, 1, 3)}, // found by the live test
+		{"Registration closes on 4 January 2027", date(2027, 1, 4)},
 	}
 	for _, tt := range tests {
 		got := FindDeadline(tt.text, posted)
@@ -51,6 +53,7 @@ func TestRulesClassify(t *testing.T) {
 		{"Fully funded Master's scholarship in Germany", Scholarship, ""},
 		{"Join our free Python bootcamp and hackathon this weekend. Remote.", Event, "Remote"},
 		{"Happy holidays from our team!", Other, ""},
+		{"We need an experienced sales person in Bole. Send your CV to hr@example.com", Job, ""}, // found by the live test
 		{"ክፍት የስራ ቦታ: የሂሳብ ባለሙያ አዲስ አበባ", Job, "አዲስ አበባ"},
 		{"የስራ ልምምድ ዕድል ለተመራቂ ተማሪዎች", Internship, ""},
 	}

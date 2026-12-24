@@ -30,7 +30,7 @@ var (
 	// it follows one of these closely.
 	monthWordRe = regexp.MustCompile(`(?i)\b` + monthRe + `\b`)
 
-	deadlineKeyRe = regexp.MustCompile(`(?i)(deadline|apply\s+(?:by|before|until|on\s+or\s+before)|clos(?:es|ing)(?:\s+date)?|last\s+(?:date|day)|due\s+(?:date|by)?|no\s+later\s+than|until|till|applications?\s+(?:end|close)s?|submit\s+(?:by|before)|የመጨረሻ\s*ቀን|እስከ)`)
+	deadlineKeyRe = regexp.MustCompile(`(?i)(deadline|apply\s+(?:by|before|until|on\s+or\s+before)|clos(?:es|ing)(?:\s+date)?|last\s+(?:date|day)|due\s+(?:date|by)?|no\s+later\s+than|until|till|applications?\s+(?:end|close)s?|submit\s+(?:by|before)|register\s+(?:by|before)|registration\s+(?:closes|ends|deadline)|የመጨረሻ\s*ቀን|እስከ)`)
 )
 
 // deadlineWindow is how far after a deadline keyword a date may appear.

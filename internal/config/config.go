@@ -16,7 +16,7 @@ type Config struct {
 
 	GroqAPIKey string // GROQ_API_KEY; empty means classify with rules only
 	GroqModel  string // GROQ_MODEL, default openai/gpt-oss-120b
-	GroqRPM    int    // GROQ_RPM: requests per minute, default 20 (free tier allows 30)
+	GroqRPM    int    // GROQ_RPM: requests per minute, default 8 (free tier allowed 10 for gpt-oss-120b in Dec 2026)
 }
 
 func Load() Config {
@@ -28,7 +28,7 @@ func Load() Config {
 		HTTPAddr:      getenv("HTTP_ADDR", ":8080"),
 		GroqAPIKey:    os.Getenv("GROQ_API_KEY"),
 		GroqModel:     os.Getenv("GROQ_MODEL"),
-		GroqRPM:       getint("GROQ_RPM", 20),
+		GroqRPM:       getint("GROQ_RPM", 8),
 	}
 }
 

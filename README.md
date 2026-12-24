@@ -73,7 +73,12 @@ make test-deps                  # start throwaway Postgres + Redis containers
 make test-integration           # all tests, including the database and queue ones
 make test-deps-down
 make build                      # binaries in ./bin
+make test-live                  # real Groq API on 15 sample posts (needs GROQ_API_KEY in .env; uses quota)
 ```
+
+`make test-live` runs English, Amharic and Afaan Oromo posts, dates with no year, an Ethiopian-calendar date, a prompt-injection attempt and a scam-like post through Groq and the rules, and prints a side-by-side table. On 24 Dec 2026: Groq 15/15, rules 13/15.
+
+Groq's free tier allowed **10 requests per minute** for gpt-oss-120b on this account (not the 30 some guides quote), so `GROQ_RPM` defaults to 8. Your limits are at console.groq.com/settings/limits.
 
 ## Running it
 

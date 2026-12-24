@@ -56,7 +56,7 @@ services:
       DATABASE_URL: postgres://zare:${POSTGRES_PASSWORD}@postgres:5432/zare?sslmode=disable
       GROQ_API_KEY: ${GROQ_API_KEY:-}  # empty: rules-only classification
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
-      GROQ_RPM: ${GROQ_RPM:-20}
+      GROQ_RPM: ${GROQ_RPM:-8}
     depends_on:
       postgres: { condition: service_healthy }
     restart: unless-stopped
