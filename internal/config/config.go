@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 type Config struct {
@@ -12,6 +13,10 @@ type Config struct {
 	BotToken      string // TELEGRAM_BOT_TOKEN
 	WebhookSecret string // TELEGRAM_WEBHOOK_SECRET: sent by Telegram in X-Telegram-Bot-Api-Secret-Token
 	HTTPAddr      string // HTTP_ADDR, default ":8080"
+
+	GroqAPIKey string // GROQ_API_KEY; empty means classify with rules only
+	GroqModel  string // GROQ_MODEL, default openai/gpt-oss-120b
+	GroqRPM    int    // GROQ_RPM: requests per minute, default 20 (free tier allows 30)
 }
 
 func Load() Config {
@@ -21,6 +26,9 @@ func Load() Config {
 		BotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
 		WebhookSecret: os.Getenv("TELEGRAM_WEBHOOK_SECRET"),
 		HTTPAddr:      getenv("HTTP_ADDR", ":8080"),
+		GroqAPIKey:    os.Getenv("GROQ_API_KEY"),
+		GroqModel:     os.Getenv("GROQ_MODEL"),
+		GroqRPM:       getint("GROQ_RPM", 20),
 	}
 }
 
@@ -41,6 +49,13 @@ func Require(pairs ...string) error {
 func getenv(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return def
+}
+
+func getint(key string, def int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return n
 	}
 	return def
 }

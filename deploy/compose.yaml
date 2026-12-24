@@ -49,6 +49,18 @@ services:
       redis: { condition: service_healthy }
     restart: unless-stopped
 
+  processor:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    command: ["processor"]
+    environment:
+      DATABASE_URL: postgres://zare:${POSTGRES_PASSWORD}@postgres:5432/zare?sslmode=disable
+      GROQ_API_KEY: ${GROQ_API_KEY:-}  # empty: rules-only classification
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_RPM: ${GROQ_RPM:-20}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:

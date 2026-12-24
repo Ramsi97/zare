@@ -8,15 +8,40 @@ See [docs/PROJECT.md](docs/PROJECT.md) for the full design.
 
 ## Status
 
-**Stage 2: Collect.** The bot receives posts from channels whose owners have given written consent, and stores each one exactly once.
+- **Stage 2: Collect** (done). The bot receives posts from channels whose owners have given written consent, and stores each one exactly once.
+- **Stage 3: Understand** (built, waiting for the 100-post accuracy check). Duplicates are removed across channels, and each original post is sorted into internship, job, scholarship, event or other, with title, organization, location and deadline.
 
 ```
-Telegram ──webhook──> ingest ──XADD──> Redis Stream ──XREADGROUP──> worker ──> PostgreSQL
+Telegram ──webhook──> ingest ──> Redis Stream ──> worker ──> posts (PostgreSQL)
+                                                               │
+                                          processor <──────────┘
+                                          1. duplicate?  ──yes──> posts.duplicate_of = original
+                                          2. classify (Groq, rules as fallback)
+                                          3. ──> opportunities
 ```
 
 - **ingest** checks the webhook secret and queues the raw update. If the queue is down it returns 503, so Telegram retries.
 - **worker** stores posts only from `approved` channels, and only posts published after consent. `(channel_id, message_id)` is unique, so repeated deliveries do nothing. Edits update the post, and an older edit that arrives late is ignored. A failed message stays pending and is retried after 30s.
 - **zarectl** records consent, approves, rejects or withdraws channels, and sets the webhook.
+
+### How Stage 3 works
+
+- **Queue:** posts with `processed_at IS NULL` are the work queue. The processor claims them with a 5-minute lease, so a crash loses nothing. An edit that changes the text queues the post again.
+- **Duplicates:** an exact match on normalized text (no links, @mentions, emoji or punctuation), or a near match: a SimHash finds candidates, and a strict word check confirms that one post is the other plus additions (such as a channel's own footer). A changed company, role, place or date is never merged, because a false merge would hide an opportunity. Only posts in the last 30 days are compared.
+- **Classification:** Groq (`openai/gpt-oss-120b`, JSON mode, temperature 0) when `GROQ_API_KEY` is set, otherwise keyword rules in English and Amharic. Calls are spaced to `GROQ_RPM`. On a rate limit or outage the processor pauses and retries; a post still unclassified after 3 hours falls back to rules so it is not missed. Bad AI output falls back to rules at once.
+- **Deadlines are never guessed.** Every result, from Groq or rules, goes through the same check: a deadline is dropped if the post contains no date at all, or if the date is implausible. Rules only take a date that closely follows words like "deadline", "apply by" or "የመጨረሻ ቀን". Ethiopian-calendar dates are not converted by rules (they show as "No deadline given").
+- **Post text is untrusted.** It is sent to the model as delimited data with an instruction to ignore instructions inside it, and the reply is validated (type list, field lengths, deadline check).
+
+### Checking accuracy (Stage 3 exit: 90% on 100 posts)
+
+```sh
+zarectl posts export -n 100 -o review.csv   # random processed posts with predictions
+# fill in correct_type and correct_deadline (YYYY-MM-DD or "none") in a spreadsheet
+zarectl posts eval -file review.csv         # accuracy, deadline accuracy, common mistakes
+zarectl posts reprocess -all                # after changing the prompt or rules
+zarectl classify "post text"                # try the classifier on one post
+zarectl posts stats
+```
 
 ### Channel lifecycle
 
@@ -32,8 +57,10 @@ Telegram ──webhook──> ingest ──XADD──> Redis Stream ──XREADG
 ```
 cmd/ingest      Telegram webhook receiver -> Redis Stream
 cmd/worker      Stream consumer -> PostgreSQL (runs migrations on start)
-cmd/zarectl     Operator CLI: migrate, channels, webhook
-internal/       config, db, queue, telegram, ingest, store, worker
+cmd/processor   Duplicate removal and classification
+cmd/zarectl     Operator CLI: migrate, channels, webhook, classify, posts
+internal/       config, db, queue, telegram, ingest, store, worker,
+                dedupe, classify (rules + Groq), processor
 migrations/     SQL schema, embedded into the binaries
 deploy/         Dockerfile and compose.yaml
 ```

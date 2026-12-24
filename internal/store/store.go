@@ -114,21 +114,64 @@ func (s *Store) SavePost(ctx context.Context, p Post) (bool, error) {
 
 // SaveEdit applies an edited post. It inserts the post if the original was
 // never seen, and ignores an edit older than the one already stored, since
-// updates can arrive out of order.
+// updates can arrive out of order. If the text changed, the post is queued
+// for processing again, and posts that were marked as its duplicates are
+// re-checked, since they may no longer match.
 func (s *Store) SaveEdit(ctx context.Context, p Post) (bool, error) {
 	if p.EditedAt == nil {
 		return false, errors.New("SaveEdit: EditedAt is required")
 	}
-	tag, err := s.DB.Exec(ctx, postInsert+`
-		ON CONFLICT (channel_id, message_id) DO UPDATE
-		SET text = EXCLUDED.text, edited_at = EXCLUDED.edited_at
-		WHERE posts.edited_at IS NULL OR posts.edited_at < EXCLUDED.edited_at`,
-		p.ChannelTelegramID, p.MessageID, p.Text, p.PostedAt, p.EditedAt)
-	if err != nil {
-		return false, err
-	}
-	return tag.RowsAffected() == 1, nil
+	var saved bool
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var (
+			id       int64
+			oldText  string
+			editedAt *time.Time
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT p.id, p.text, p.edited_at
+			FROM posts p JOIN channels c ON c.id = p.channel_id
+			WHERE c.telegram_id = $1 AND p.message_id = $2 AND c.status = 'approved'
+			FOR UPDATE OF p`, p.ChannelTelegramID, p.MessageID).Scan(&id, &oldText, &editedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Original never seen: insert. The upsert also covers the original
+			// arriving at the same moment.
+			tag, err := tx.Exec(ctx, postInsert+`
+				ON CONFLICT (channel_id, message_id) DO UPDATE
+				SET text = EXCLUDED.text, edited_at = EXCLUDED.edited_at
+				WHERE posts.edited_at IS NULL OR posts.edited_at < EXCLUDED.edited_at`,
+				p.ChannelTelegramID, p.MessageID, p.Text, p.PostedAt, p.EditedAt)
+			saved = err == nil && tag.RowsAffected() == 1
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		if editedAt != nil && !editedAt.Before(*p.EditedAt) {
+			return nil // an older or repeated edit
+		}
+		saved = true
+		if oldText == p.Text {
+			_, err := tx.Exec(ctx, `UPDATE posts SET edited_at = $2 WHERE id = $1`, id, p.EditedAt)
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE posts SET text = $2, edited_at = $3`+resetProcessing+`
+			WHERE id = $1`, id, p.Text, p.EditedAt); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE posts SET duplicate_of = NULL`+resetProcessing+` WHERE duplicate_of = $1`, id)
+		return err
+	})
+	return saved, err
 }
+
+// resetProcessing is a SET-clause tail that queues a post for processing
+// again. Bumping text_version stops a result computed from old text from
+// being saved.
+const resetProcessing = `,
+	text_version = text_version + 1, processed_at = NULL,
+	process_attempts = 0, process_error = NULL, next_attempt_at = now()`
 
 func (s *Store) ListChannels(ctx context.Context) ([]Channel, error) {
 	rows, err := s.DB.Query(ctx, `
@@ -212,6 +255,14 @@ func (s *Store) Withdraw(ctx context.Context, telegramID int64) (deleted int64, 
 		if _, err := tx.Exec(ctx, `
 			UPDATE channel_consents SET withdrawn_at = now()
 			WHERE channel_id = $1 AND withdrawn_at IS NULL`, id); err != nil {
+			return err
+		}
+		// Copies of this channel's posts in other channels lose their
+		// original; queue them to be processed on their own.
+		if _, err := tx.Exec(ctx, `
+			UPDATE posts SET duplicate_of = NULL`+resetProcessing+`
+			WHERE channel_id <> $1
+			  AND duplicate_of IN (SELECT p.id FROM posts p WHERE p.channel_id = $1)`, id); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM posts WHERE channel_id = $1`, id)

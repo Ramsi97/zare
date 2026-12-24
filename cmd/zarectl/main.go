@@ -7,6 +7,8 @@
 //	zarectl channels withdraw -id -100123
 //	zarectl webhook set -url https://example.com/telegram/webhook
 //	zarectl webhook info
+//	zarectl classify [-rules] [-date 2026-12-24] "post text"
+//	zarectl posts stats | reprocess [-all] | export [-n 100] [-o review.csv] | eval [-file review.csv]
 package main
 
 import (
@@ -30,7 +32,12 @@ const usage = `usage:
   zarectl channels reject -id ID
   zarectl channels withdraw -id ID
   zarectl webhook set -url URL
-  zarectl webhook info`
+  zarectl webhook info
+  zarectl classify [-rules] [-date YYYY-MM-DD] "post text" | -file post.txt
+  zarectl posts stats
+  zarectl posts reprocess [-all]
+  zarectl posts export [-n 100] [-o review.csv]
+  zarectl posts eval [-file review.csv]`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -64,6 +71,10 @@ func run(args []string) error {
 		return channels(ctx, cfg, args[1:])
 	case "webhook":
 		return webhook(ctx, cfg, args[1:])
+	case "classify":
+		return classifyCmd(ctx, cfg, args[1:])
+	case "posts":
+		return posts(ctx, cfg, args[1:])
 	}
 	return fmt.Errorf("%s", usage)
 }
