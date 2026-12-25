@@ -22,8 +22,14 @@ type Store interface {
 	SaveEdit(ctx context.Context, p store.Post) (bool, error)
 }
 
+// BotHandler handles private messages and button presses.
+type BotHandler interface {
+	Handle(ctx context.Context, u telegram.Update) error
+}
+
 type Worker struct {
 	Store Store
+	Bot   BotHandler // nil: private messages are ignored (no bot token configured)
 	Log   *slog.Logger
 }
 
@@ -40,6 +46,16 @@ func (w *Worker) Handle(ctx context.Context, m queue.Message) error {
 		return w.post(ctx, u.EditedChannelPost, true)
 	case u.MyChatMember != nil:
 		return w.membership(ctx, u.MyChatMember)
+	case u.Message != nil || u.CallbackQuery != nil:
+		if w.Bot == nil {
+			return nil
+		}
+		// Not retried: a student can simply press again, and a retry could
+		// repeat a message they already saw.
+		if err := w.Bot.Handle(ctx, u); err != nil {
+			return fmt.Errorf("%w: bot: %v", queue.ErrPermanent, err)
+		}
+		return nil
 	}
 	return nil // an update type we do not use
 }

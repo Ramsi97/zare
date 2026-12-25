@@ -14,10 +14,32 @@ type Update struct {
 	ChannelPost       *Message           `json:"channel_post,omitempty"`
 	EditedChannelPost *Message           `json:"edited_channel_post,omitempty"`
 	MyChatMember      *ChatMemberUpdated `json:"my_chat_member,omitempty"`
+	Message           *Message           `json:"message,omitempty"`        // private messages to the bot
+	CallbackQuery     *CallbackQuery     `json:"callback_query,omitempty"` // button presses
+}
+
+// CallbackQuery is a press on an inline button.
+type CallbackQuery struct {
+	ID      string   `json:"id"`
+	From    User     `json:"from"`
+	Message *Message `json:"message,omitempty"`
+	Data    string   `json:"data,omitempty"`
+}
+
+// InlineKeyboard is a grid of buttons under a message.
+type InlineKeyboard struct {
+	Rows [][]Button `json:"inline_keyboard"`
+}
+
+type Button struct {
+	Text string `json:"text"`
+	Data string `json:"callback_data,omitempty"` // at most 64 bytes
+	URL  string `json:"url,omitempty"`
 }
 
 type Message struct {
 	MessageID int64  `json:"message_id"`
+	From      *User  `json:"from,omitempty"`
 	Date      int64  `json:"date"`
 	EditDate  int64  `json:"edit_date,omitempty"`
 	Chat      Chat   `json:"chat"`
@@ -58,8 +80,10 @@ type ChatMemberUpdated struct {
 }
 
 type User struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username,omitempty"`
+	ID        int64  `json:"id"`
+	IsBot     bool   `json:"is_bot,omitempty"`
+	FirstName string `json:"first_name,omitempty"`
+	Username  string `json:"username,omitempty"`
 }
 
 type ChatMember struct {

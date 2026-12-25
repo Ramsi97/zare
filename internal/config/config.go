@@ -11,6 +11,7 @@ type Config struct {
 	DatabaseURL   string // DATABASE_URL
 	RedisURL      string // REDIS_URL
 	BotToken      string // TELEGRAM_BOT_TOKEN
+	TelegramAPI   string // TELEGRAM_API_URL, default https://api.telegram.org (a fake server in tests)
 	WebhookSecret string // TELEGRAM_WEBHOOK_SECRET: sent by Telegram in X-Telegram-Bot-Api-Secret-Token
 	HTTPAddr      string // HTTP_ADDR, default ":8080"
 
@@ -24,6 +25,7 @@ func Load() Config {
 		DatabaseURL:   os.Getenv("DATABASE_URL"),
 		RedisURL:      getenv("REDIS_URL", "redis://localhost:6379/0"),
 		BotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramAPI:   getenv("TELEGRAM_API_URL", "https://api.telegram.org"),
 		WebhookSecret: os.Getenv("TELEGRAM_WEBHOOK_SECRET"),
 		HTTPAddr:      getenv("HTTP_ADDR", ":8080"),
 		GroqAPIKey:    os.Getenv("GROQ_API_KEY"),

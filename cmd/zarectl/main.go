@@ -171,6 +171,7 @@ func webhook(ctx context.Context, cfg config.Config, args []string) error {
 		return err
 	}
 	tg := telegram.NewClient(cfg.BotToken)
+	tg.BaseURL = cfg.TelegramAPI
 	if len(args) == 0 {
 		return fmt.Errorf("%s", usage)
 	}
@@ -191,6 +192,10 @@ func webhook(ctx context.Context, cfg config.Config, args []string) error {
 			return err
 		}
 		fmt.Println("webhook set to", *url)
+		if err := tg.SetCommands(ctx, botCommands); err != nil {
+			return err
+		}
+		fmt.Println("command menu set")
 		return nil
 	case "info":
 		info, err := tg.GetWebhookInfo(ctx)
@@ -204,4 +209,15 @@ func webhook(ctx context.Context, cfg config.Config, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("%s", usage)
+}
+
+var botCommands = []telegram.BotCommand{
+	{Command: "today", Description: "Matches from the past week"},
+	{Command: "settings", Description: "Change goals, field, location, time"},
+	{Command: "channels", Description: "Follow or unfollow channels"},
+	{Command: "pause", Description: "Stop digests"},
+	{Command: "resume", Description: "Restart digests"},
+	{Command: "privacy", Description: "What is stored and why"},
+	{Command: "delete", Description: "Delete all my data"},
+	{Command: "help", Description: "All commands"},
 }

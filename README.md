@@ -9,7 +9,8 @@ See [docs/PROJECT.md](docs/PROJECT.md) for the full design.
 ## Status
 
 - **Stage 2: Collect** (done). The bot receives posts from channels whose owners have given written consent, and stores each one exactly once.
-- **Stage 3: Understand** (built, waiting for the 100-post accuracy check). Duplicates are removed across channels, and each original post is sorted into internship, job, scholarship, event or other, with title, organization, location and deadline.
+- **Stage 3: Understand** (built and tested with live Groq; waiting for the 100-post check on real posts). Duplicates are removed across channels, and each original post is sorted into internship, job, scholarship, event or other, with title, organization, location and deadline.
+- **Stage 4: Deliver by bot** (built; waiting for a real bot and 5 test students). Students sign up in the bot, follow recommended channels, and get one digest a day at their chosen time.
 
 ```
 Telegram ──webhook──> ingest ──> Redis Stream ──> worker ──> posts (PostgreSQL)
@@ -31,6 +32,14 @@ Telegram ──webhook──> ingest ──> Redis Stream ──> worker ──>
 - **Classification:** Groq (`openai/gpt-oss-120b`, JSON mode, temperature 0) when `GROQ_API_KEY` is set, otherwise keyword rules in English and Amharic. Calls are spaced to `GROQ_RPM`. On a rate limit or outage the processor pauses and retries; a post still unclassified after 3 hours falls back to rules so it is not missed. Bad AI output falls back to rules at once.
 - **Deadlines are never guessed.** Every result, from Groq or rules, goes through the same check: a deadline is dropped if the post contains no date at all, or if the date is implausible. Rules only take a date that closely follows words like "deadline", "apply by" or "የመጨረሻ ቀን". Ethiopian-calendar dates are not converted by rules (they show as "No deadline given").
 - **Post text is untrusted.** It is sent to the model as delimited data with an instruction to ignore instructions inside it, and the reply is validated (type list, field lengths, deadline check).
+
+### How Stage 4 works
+
+- **Sign-up in the bot** (all buttons, 5 steps): consent, what they are looking for, field, location, digest time, then channels ranked by how many of their posts from the past month matched. The user ID and button choices are stored; names, usernames and messages are not.
+- **Matching** is simple filters, no AI per user: the type must be followed; if a post names a field (e.g. "accountant", "Python"), the user's field must be one of them, and posts that name no field suit everyone; unknown locations, remote roles and scholarships suit everyone.
+- **Daily digest** (`cmd/digest`, checks every minute): new matches from followed channels in the past 7 days that are still open and were never sent, soonest deadline first, at most 10; plus "Closing tomorrow" for matches sent earlier. A repost in several channels appears once, linked in a channel the user follows. If there is nothing to say, nothing is sent. Deliveries are recorded in the same transaction as the send, so a failed send is retried and nothing is sent twice.
+- **Commands:** `/today`, `/settings`, `/channels`, `/pause`, `/resume`, `/delete` (with confirmation; removes everything), `/privacy`, `/help`. A user who blocks the bot is marked and skipped until they write again.
+- **Buttons carry the target state** (`type:job:1` = turn jobs on), so a double press or a repeated update cannot flip a choice back.
 
 ### Checking accuracy (Stage 3 exit: 90% on 100 posts)
 
@@ -58,9 +67,11 @@ zarectl posts stats
 cmd/ingest      Telegram webhook receiver -> Redis Stream
 cmd/worker      Stream consumer -> PostgreSQL (runs migrations on start)
 cmd/processor   Duplicate removal and classification
+cmd/digest      Sends each student's daily digest
 cmd/zarectl     Operator CLI: migrate, channels, webhook, classify, posts
 internal/       config, db, queue, telegram, ingest, store, worker,
-                dedupe, classify (rules + Groq), processor
+                dedupe, classify (rules + Groq), processor,
+                match, digest, bot, testdb
 migrations/     SQL schema, embedded into the binaries
 deploy/         Dockerfile and compose.yaml
 ```
@@ -85,6 +96,6 @@ Groq's free tier allowed **10 requests per minute** for gpt-oss-120b on this acc
 1. Create a bot with @BotFather and copy `.env.example` to `.env`.
 2. `docker compose -f deploy/compose.yaml --env-file .env up -d --build`
 3. Put HTTPS in front of `127.0.0.1:8080` (Caddy, nginx, or a tunnel for testing).
-4. `zarectl webhook set -url https://YOUR_HOST/telegram/webhook`
+4. `zarectl webhook set -url https://YOUR_HOST/telegram/webhook` (also sets the bot's command menu; run it again after upgrading so Telegram sends student messages)
 5. A channel owner adds the bot as an admin. Then `zarectl channels list` and
    `zarectl channels approve -id <id> -owner "<name>" -terms "<what they signed>"`.

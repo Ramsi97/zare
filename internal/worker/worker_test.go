@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ramsi97/zare/internal/queue"
 	"github.com/Ramsi97/zare/internal/store"
+	"github.com/Ramsi97/zare/internal/telegram"
 )
 
 type fakeStore struct {
@@ -100,5 +101,35 @@ func TestErrors(t *testing.T) {
 	err := handle(t, newWorker(s), `{"update_id":1,"channel_post":{"message_id":1,"date":1,"chat":{"id":-1,"type":"channel"},"text":"x"}}`)
 	if err == nil || errors.Is(err, queue.ErrPermanent) {
 		t.Errorf("db error should be retryable, got %v", err)
+	}
+}
+
+type fakeBot struct {
+	calls int
+	err   error
+}
+
+func (f *fakeBot) Handle(context.Context, telegram.Update) error {
+	f.calls++
+	return f.err
+}
+
+func TestStudentUpdatesGoToBot(t *testing.T) {
+	b := &fakeBot{}
+	w := newWorker(&fakeStore{})
+	w.Bot = b
+	_ = handle(t, w, `{"update_id":1,"message":{"message_id":1,"date":1,"chat":{"id":5,"type":"private"},"from":{"id":5},"text":"/start"}}`)
+	_ = handle(t, w, `{"update_id":2,"callback_query":{"id":"x","from":{"id":5},"data":"consent:yes"}}`)
+	if b.calls != 2 {
+		t.Fatalf("bot calls = %d, want 2", b.calls)
+	}
+	// Bot errors are not retried, so a student never gets a repeated reply.
+	b.err = errors.New("telegram down")
+	if err := handle(t, w, `{"update_id":3,"message":{"message_id":1,"date":1,"chat":{"id":5,"type":"private"},"from":{"id":5},"text":"hi"}}`); !errors.Is(err, queue.ErrPermanent) {
+		t.Fatalf("got %v, want ErrPermanent", err)
+	}
+	// Without a bot token, student messages are ignored.
+	if err := handle(t, newWorker(&fakeStore{}), `{"update_id":4,"message":{"message_id":1,"date":1,"chat":{"id":5,"type":"private"},"text":"hi"}}`); err != nil {
+		t.Fatal(err)
 	}
 }
