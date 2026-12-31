@@ -73,29 +73,40 @@ func (s *Service) Build(ctx context.Context, userID int64, localDate, now time.T
 // Today is the /today view: open matches from the past week, including ones
 // already sent. Nothing is recorded.
 func (s *Service) Today(ctx context.Context, userID int64, localDate, now time.Time) (string, error) {
-	ins, err := s.Store.Interests(ctx, userID)
+	items, more, err := s.TodayItems(ctx, userID, localDate, now)
 	if err != nil {
 		return "", err
 	}
-	cands, err := s.Store.RecentCandidates(ctx, userID, now.Add(-Window), localDate)
-	if err != nil {
-		return "", err
-	}
-	items := filter(ins, cands)
 	if len(items) == 0 {
 		return "No open matches from the past week yet. New posts from your channels are checked all day, and your digest arrives at your chosen time.", nil
-	}
-	Sort(items)
-	more := 0
-	if len(items) > MaxItems {
-		more = len(items) - MaxItems
-		items = items[:MaxItems]
 	}
 	text := strings.Replace(Format(items, 0, nil, localDate), "<b>Zare for you:", "<b>Your open matches this week:", 1)
 	if more > 0 {
 		text += fmt.Sprintf("\n\n(%d more not shown.)", more)
 	}
 	return text, nil
+}
+
+// TodayItems returns the open matches from the past week, sorted, at most
+// MaxItems, and how many more there are. The bot's /today and the
+// website's Today page both use it.
+func (s *Service) TodayItems(ctx context.Context, userID int64, localDate, now time.Time) ([]match.Opportunity, int, error) {
+	ins, err := s.Store.Interests(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	cands, err := s.Store.RecentCandidates(ctx, userID, now.Add(-Window), localDate)
+	if err != nil {
+		return nil, 0, err
+	}
+	items := filter(ins, cands)
+	Sort(items)
+	more := 0
+	if len(items) > MaxItems {
+		more = len(items) - MaxItems
+		items = items[:MaxItems]
+	}
+	return items, more, nil
 }
 
 func filter(ins []match.Interest, cands []match.Opportunity) []match.Opportunity {

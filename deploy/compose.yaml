@@ -72,6 +72,28 @@ services:
       postgres: { condition: service_healthy }
     restart: unless-stopped
 
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    command: ["api"]
+    environment:
+      DATABASE_URL: postgres://zare:${POSTGRES_PASSWORD}@postgres:5432/zare?sslmode=disable
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}  # checks Telegram sign-ins
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:?set TELEGRAM_BOT_USERNAME}
+      WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN, e.g. https://zare.example}
+      API_ADDR: ":8081"
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args: { API_URL: "http://api:8081" }
+    ports: ["127.0.0.1:3000:3000"] # put a TLS reverse proxy in front
+    depends_on: [api]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:

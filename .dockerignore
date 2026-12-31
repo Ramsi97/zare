@@ -1,0 +1,8 @@
+# Never send secrets or local build output into an image build.
+.env
+.env.*
+!.env.example
+.git
+bin
+web/node_modules
+web/.next

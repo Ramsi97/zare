@@ -11,6 +11,7 @@ See [docs/PROJECT.md](docs/PROJECT.md) for the full design.
 - **Stage 2: Collect** (done). The bot receives posts from channels whose owners have given written consent, and stores each one exactly once.
 - **Stage 3: Understand** (built and tested with live Groq; waiting for the 100-post check on real posts). Duplicates are removed across channels, and each original post is sorted into internship, job, scholarship, event or other, with title, organization, location and deadline.
 - **Stage 4: Deliver by bot** (built; waiting for a real bot and 5 test students). Students sign up in the bot, follow recommended channels, and get one digest a day at their chosen time.
+- **Stage 5: Launch website** (built; tested locally, not yet deployed). Six pages on one account shared with the bot: Home, Sign in (Telegram), Profile, Channels, Today and Privacy.
 
 ```
 Telegram ──webhook──> ingest ──> Redis Stream ──> worker ──> posts (PostgreSQL)
@@ -61,6 +62,27 @@ zarectl posts stats
 | Bot removed | `left` (back to `approved` if re-added and consent still stands) |
 | `zarectl channels withdraw` | `withdrawn` (consent ended, all posts deleted) |
 
+### How Stage 5 works
+
+```
+Browser ──> web (Next.js, :3000) ──/api/*──> api (Go, :8081) ──> PostgreSQL
+                                              same store, matching and digest code as the bot
+```
+
+- **One account.** "Log in with Telegram" gives the API the user's Telegram ID, signed with the bot token. The API checks that signature (`internal/telegram/login.go`) before creating a session, so the website and the bot always mean the same person. The widget asks Telegram for permission for the bot to message the user, so someone who signs up on the website gets the digest without opening the bot first.
+- **Sessions.** A random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` on HTTPS), valid for 30 days. Only its SHA-256 is stored. Deleting the account deletes its sessions.
+- **Shared rules.** Channel ranking (`store.RecommendChannels`) and the Today list (`digest.TodayItems`) are the code the bot uses. Finishing the profile form on the website also finishes sign-up in the bot, and the reverse.
+- **Safety.** Changes from other sites are refused (an `Origin` check, plus JSON-only bodies). Opportunities are only shown to signed-in users. The website stores no name, username or photo.
+- **Pages** are phone-first, support light and dark mode, and load data in the browser. The browser only talks to the website; Next.js passes `/api/*` on to the Go API, so the cookie is first-party.
+
+**Try it locally without a real bot.** Telegram's button only works on the domain set with `/setdomain` in @BotFather, so there is a development sign-in, allowed only when `WEB_ORIGIN` is `http://localhost`:
+
+```sh
+DATABASE_URL=... TELEGRAM_BOT_TOKEN=123:fake TELEGRAM_BOT_USERNAME=zare_bot \
+  WEB_ORIGIN=http://localhost:3000 API_DEV_LOGIN=1 go run ./cmd/api
+cd web && npm install && npm run dev      # http://localhost:3000/signin
+```
+
 ## Layout
 
 ```
@@ -68,12 +90,14 @@ cmd/ingest      Telegram webhook receiver -> Redis Stream
 cmd/worker      Stream consumer -> PostgreSQL (runs migrations on start)
 cmd/processor   Duplicate removal and classification
 cmd/digest      Sends each student's daily digest
+cmd/api         REST API for the website
 cmd/zarectl     Operator CLI: migrate, channels, webhook, classify, posts
 internal/       config, db, queue, telegram, ingest, store, worker,
                 dedupe, classify (rules + Groq), processor,
-                match, digest, bot, testdb
+                match, digest, bot, api, testdb
 migrations/     SQL schema, embedded into the binaries
-deploy/         Dockerfile and compose.yaml
+web/            Next.js website (TypeScript)
+deploy/         Dockerfiles and compose.yaml
 ```
 
 ## Development
@@ -84,6 +108,7 @@ make test-deps                  # start throwaway Postgres + Redis containers
 make test-integration           # all tests, including the database and queue ones
 make test-deps-down
 make build                      # binaries in ./bin
+make web-build                  # type-check and build the website
 make test-live                  # real Groq API on 15 sample posts (needs GROQ_API_KEY in .env; uses quota)
 ```
 
@@ -95,7 +120,7 @@ Groq's free tier allowed **10 requests per minute** for gpt-oss-120b on this acc
 
 1. Create a bot with @BotFather and copy `.env.example` to `.env`.
 2. `docker compose -f deploy/compose.yaml --env-file .env up -d --build`
-3. Put HTTPS in front of `127.0.0.1:8080` (Caddy, nginx, or a tunnel for testing).
+3. Put HTTPS in front: `/telegram/webhook` to `127.0.0.1:8080`, everything else to the website at `127.0.0.1:3000` (Caddy, nginx, or a tunnel for testing). Set `WEB_ORIGIN` to that address, and send `/setdomain` to @BotFather with the same domain so the sign-in button works.
 4. `zarectl webhook set -url https://YOUR_HOST/telegram/webhook` (also sets the bot's command menu; run it again after upgrading so Telegram sends student messages)
 5. A channel owner adds the bot as an admin. Then `zarectl channels list` and
    `zarectl channels approve -id <id> -owner "<name>" -terms "<what they signed>"`.

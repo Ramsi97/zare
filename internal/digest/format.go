@@ -57,18 +57,29 @@ func Header(items []match.Opportunity) string {
 	return strings.Join(parts, ", ")
 }
 
-// DeadlineText is "Apply by 30 Dec." or "No deadline given." It never guesses.
+// DeadlineText is "Apply by 30 Dec." or "No deadline given." It never
+// guesses. Deadlines today or tomorrow are bold.
 func DeadlineText(d *time.Time, today time.Time) string {
+	text, urgent := DeadlineLabel(d, today)
+	if urgent {
+		return "<b>" + text + "</b>"
+	}
+	return text
+}
+
+// DeadlineLabel is DeadlineText as plain text, plus whether it closes
+// today or tomorrow.
+func DeadlineLabel(d *time.Time, today time.Time) (string, bool) {
 	if d == nil {
-		return "No deadline given."
+		return "No deadline given.", false
 	}
 	switch days := int(d.Sub(dateOnly(today)).Hours() / 24); days {
 	case 0:
-		return "<b>Closes today.</b>"
+		return "Closes today.", true
 	case 1:
-		return "<b>Closes tomorrow.</b>"
+		return "Closes tomorrow.", true
 	}
-	return "Apply by " + d.Format("2 Jan") + "."
+	return "Apply by " + d.Format("2 Jan") + ".", false
 }
 
 func dateOnly(t time.Time) time.Time {

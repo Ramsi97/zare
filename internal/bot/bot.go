@@ -13,7 +13,6 @@ import (
 	"html"
 	"log/slog"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -249,7 +248,7 @@ func (b *Bot) onCallback(ctx context.Context, cb *telegram.CallbackQuery) error 
 				return err
 			}
 			for _, r := range recs {
-				if r.matches > 0 {
+				if r.Matches > 0 {
 					if err := b.Store.Follow(ctx, u.ID, r.ID); err != nil {
 						return err
 					}
@@ -351,41 +350,10 @@ func (b *Bot) showSettings(ctx context.Context, v view, u store.User) error {
 	return b.show(ctx, v, settingsScreen(u, in, followed))
 }
 
-type rec struct {
-	store.ChannelChoice
-	matches int
-}
-
-// RecommendWindow is the period over which channels are scored.
-const RecommendWindow = 30 * 24 * time.Hour
-
 // recommend ranks approved channels by how many of their recent
 // opportunities match the user's goals.
-func (b *Bot) recommend(ctx context.Context, u store.User) ([]rec, error) {
-	chans, err := b.Store.ApprovedChannels(ctx, u.ID)
-	if err != nil {
-		return nil, err
-	}
-	ins, err := b.Store.Interests(ctx, u.ID)
-	if err != nil {
-		return nil, err
-	}
-	opps, err := b.Store.RecentOpportunities(ctx, b.now().Add(-RecommendWindow))
-	if err != nil {
-		return nil, err
-	}
-	counts := map[int64]int{}
-	for _, o := range opps {
-		if match.MatchesAny(ins, o) {
-			counts[o.ChannelID]++
-		}
-	}
-	recs := make([]rec, len(chans))
-	for i, c := range chans {
-		recs[i] = rec{c, counts[c.ID]}
-	}
-	sort.SliceStable(recs, func(i, j int) bool { return recs[i].matches > recs[j].matches })
-	return recs, nil
+func (b *Bot) recommend(ctx context.Context, u store.User) ([]store.ChannelRec, error) {
+	return b.Store.RecommendChannels(ctx, u.ID, b.now().Add(-store.RecommendWindow))
 }
 
 // MaxChannelButtons keeps the channel list readable on a phone.
@@ -523,7 +491,7 @@ func timeScreen(u store.User, onboarding bool) screen {
 	return screen{text: stepIf(onboarding, 4) + "<b>When should your daily digest arrive?</b>\nTimes are Addis Ababa time.", kb: kb(rows...)}
 }
 
-func channelsScreen(recs []rec, onboarding bool) screen {
+func channelsScreen(recs []store.ChannelRec, onboarding bool) screen {
 	var b strings.Builder
 	if onboarding {
 		b.WriteString(stepLabel(5))
@@ -544,9 +512,9 @@ func channelsScreen(recs []rec, onboarding bool) screen {
 		if label == "" {
 			label = "@" + r.Username
 		}
-		label = check(r.Followed, fmt.Sprintf("%s · %d", label, r.matches))
+		label = check(r.Followed, fmt.Sprintf("%s · %d", label, r.Matches))
 		rows = append(rows, []telegram.Button{btn(label, fmt.Sprintf("ch:%d:%s", r.ID, bit(!r.Followed)))})
-		anyMatches = anyMatches || r.matches > 0
+		anyMatches = anyMatches || r.Matches > 0
 	}
 	if anyMatches {
 		rows = append(rows, []telegram.Button{btn("Follow all with matches", "ch:all")})
@@ -618,6 +586,7 @@ const privacyText = `<b>Privacy</b>
 • Your Telegram user ID, so I can message you.
 • The choices you make with buttons: what you are looking for, your field, location and digest time.
 • The channels you follow, and which opportunities I sent you, so nothing is sent twice.
+• If you sign in on the website: a sign-in session, kept for 30 days or until you sign out.
 
 <b>What Zare does not store</b>
 Your name, username, phone number, contacts or messages.
@@ -626,4 +595,4 @@ Your name, username, phone number, contacts or messages.
 Only from channels whose owners agreed in writing. Each post is read once by an AI service (Groq) to find the type, deadline and other details. Telegram data is never used to train AI models.
 
 <b>Your control</b>
-/pause stops digests. /delete removes everything about you at once.`
+/pause stops digests. /delete removes everything about you at once, here or on the website.`

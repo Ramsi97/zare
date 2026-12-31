@@ -15,6 +15,11 @@ type Config struct {
 	WebhookSecret string // TELEGRAM_WEBHOOK_SECRET: sent by Telegram in X-Telegram-Bot-Api-Secret-Token
 	HTTPAddr      string // HTTP_ADDR, default ":8080"
 
+	APIAddr     string // API_ADDR, default ":8081": the website's API
+	WebOrigin   string // WEB_ORIGIN, e.g. https://zare.example; changes from other sites are refused
+	BotUsername string // TELEGRAM_BOT_USERNAME, without @: shown in the website's sign-in button
+	DevLogin    bool   // API_DEV_LOGIN=1: sign in without Telegram; only allowed when WEB_ORIGIN is http://localhost
+
 	GroqAPIKey string // GROQ_API_KEY; empty means classify with rules only
 	GroqModel  string // GROQ_MODEL, default openai/gpt-oss-120b
 	GroqRPM    int    // GROQ_RPM: requests per minute, default 8 (free tier allowed 10 for gpt-oss-120b in Dec 2026)
@@ -28,6 +33,10 @@ func Load() Config {
 		TelegramAPI:   getenv("TELEGRAM_API_URL", "https://api.telegram.org"),
 		WebhookSecret: os.Getenv("TELEGRAM_WEBHOOK_SECRET"),
 		HTTPAddr:      getenv("HTTP_ADDR", ":8080"),
+		APIAddr:       getenv("API_ADDR", ":8081"),
+		WebOrigin:     os.Getenv("WEB_ORIGIN"),
+		BotUsername:   os.Getenv("TELEGRAM_BOT_USERNAME"),
+		DevLogin:      os.Getenv("API_DEV_LOGIN") == "1",
 		GroqAPIKey:    os.Getenv("GROQ_API_KEY"),
 		GroqModel:     os.Getenv("GROQ_MODEL"),
 		GroqRPM:       getint("GROQ_RPM", 8),
